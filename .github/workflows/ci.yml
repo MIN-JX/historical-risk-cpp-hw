@@ -57,9 +57,23 @@ jobs:
         with:
           path: build/docs/html
 
+  sanitizers:
+    name: Linux ASan and UBSan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure instrumented build
+        run: >-
+          cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug
+          -DRISK_ENABLE_SANITIZERS=ON -DRISK_BUILD_BENCHMARKS=OFF -DRISK_BUILD_DOCS=OFF
+      - name: Build
+        run: cmake --build build-sanitize --parallel 2
+      - name: Test
+        run: ctest --test-dir build-sanitize --output-on-failure
+
   publish:
     name: Publish Doxygen to GitHub Pages
-    needs: verify
+    needs: [verify, sanitizers]
     if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     permissions:

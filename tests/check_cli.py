@@ -133,6 +133,30 @@ def main():
         default = parse_output(run(["--input", str(good)]), "partition", 3, 9500)
         if Decimal(default["value_at_risk"]) != 3 or Decimal(default["expected_shortfall"]) != 3:
             raise AssertionError("incorrect default confidence")
+        chronological = ["-2", "4", "1", "100", "4", "-3", "7"]
+        history = root / "history.csv"
+        history.write_text("loss\n" + "\n".join(chronological) + "\n", encoding="utf-8")
+        for window in (1, 3, len(chronological) - 1):
+            for method in ("sort", "partition"):
+                output = run(["--input", str(history), "--window", str(window),
+                              "--confidence-bps", "5000", "--method", method])
+                reader = csv.DictReader(io.StringIO(output))
+                forecasts = list(reader)
+                if reader.fieldnames != ["observation", "loss", "value_at_risk",
+                                         "expected_shortfall", "var_exception"]:
+                    raise AssertionError("incorrect backtest CSV header")
+                if len(forecasts) != len(chronological) - window:
+                    raise AssertionError("incorrect number of forecasts")
+                for index, row in enumerate(forecasts, start=window):
+                    expected = oracle(chronological[index - window:index], 5000)
+                    actual_loss = Decimal(chronological[index])
+                    if (int(row["observation"]) != index + 1
+                            or Decimal(row["loss"]) != actual_loss
+                            or Decimal(row["value_at_risk"]) != expected["value_at_risk"]
+                            or row["var_exception"] != str(int(actual_loss > expected["value_at_risk"]))
+                            or abs(float(Decimal(row["expected_shortfall"]) -
+                                         expected["expected_shortfall"])) > 1e-12):
+                        raise AssertionError(f"incorrect held-out forecast: {method}, {window}, {row}")
         bad_commands = [
             [], ["--input"], ["--unknown", "1"], ["--input", str(root / "absent.csv")],
             ["--input", str(good), "--input", str(good)],
@@ -145,6 +169,10 @@ def main():
             ["--input", str(good), "--confidence-bps", "9500", "--confidence-bps", "9500"],
             ["--input", str(good), "--method", "unknown"],
             ["--input", str(good), "--method", "sort", "--method", "partition"],
+            ["--input", str(good), "--window", "0"],
+            ["--input", str(good), "--window", "3"],
+            ["--input", str(good), "--window", "-1"],
+            ["--input", str(good), "--window", "1", "--window", "2"],
             ["--help", "--input", str(good)],
         ]
         for command in bad_commands:
@@ -177,7 +205,7 @@ def main():
         raise AssertionError("help does not describe required arguments")
     print(f"CLI validation passed: {comparisons} Decimal metric comparisons, "
           f"{subnormal_comparisons} exact subnormal checks across {valid_runs} oracle runs, "
-          f"{invalid_runs} invalid inputs, defaults and help.")
+          f"{invalid_runs} invalid inputs, 6 rolling backtests, defaults and help.")
 
 
 if __name__ == "__main__":

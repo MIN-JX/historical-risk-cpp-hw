@@ -1,8 +1,8 @@
 # Publishing in the project owner's account
 
-The source is ready to transfer as a folder. A public repository and a real
-Pages deployment still require the eventual owner's GitHub account. This guide
-does not assume or reuse another student's repository.
+The course project is published in [MIN-JX's repository](https://github.com/MIN-JX/historical-risk-cpp-hw).
+The setup below is for publishing a separate copy. For the course submission,
+use the Actions run and Pages links for this repository.
 
 ## Prepare the repository
 
@@ -41,8 +41,8 @@ Do not overwrite an existing remote or force-push over unrelated work.
 The workflow builds on Ubuntu, macOS, and Windows, runs CTest and numerical
 oracles, prints benchmark timings, validates JSON, and checks Doxygen links.
 Artifacts retain the platform's benchmark JSON and generated HTML. The Pages
-job runs after the complete build matrix succeeds, on a push to the default
-branch. Pull requests run validation but do not publish.
+job runs after the complete build matrix and Linux sanitizer job succeed, on a
+push to the default branch. Pull requests run validation but do not publish.
 
 All platform jobs and the Pages deployment must be green. Read the logs for the
 test count and benchmark validation message, download a measurement artifact,

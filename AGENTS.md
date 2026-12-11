@@ -2,7 +2,7 @@
 
 ## Purpose and structure
 This C++17 project estimates empirical loss Value at Risk and Expected Shortfall.
-`include/risk/` defines contracts; `src/` contains estimators and the CSV CLI;
+`include/risk/` defines contracts; `src/` contains estimators, the rolling backtest and the CSV CLI;
 `tests/` contains doctest cases and independent numerical checks; `benchmarks/`
 compares full sorting with partition selection; `docs/` explains the statistics;
 `scripts/` runs reproducible verification; `third_party/` holds pinned dependencies.

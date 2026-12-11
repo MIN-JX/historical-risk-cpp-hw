@@ -1,4 +1,5 @@
 #include "risk/analytics.hpp"
+#include "risk/backtest.hpp"
 
 #include <charconv>
 #include <cerrno>
@@ -23,6 +24,7 @@ void help() {
         "  --input FILE           One-column CSV headed loss (required)\n"
         "  --confidence-bps N     Confidence, integer 1..9999 (default 9500)\n"
         "  --method NAME          sort or partition (default partition)\n"
+        "  --window N             Run a rolling backtest with N prior losses\n"
         "  --help                 Show this help; use alone\n\n"
         "Positive observations are losses; negative observations are profits.\n"
         "9500 basis points means 95% confidence. Values use the input currency.\n"
@@ -32,11 +34,14 @@ void help() {
         "CSV accepts finite decimal numbers, optional UTF-8 BOM and CRLF lines.\n"
         "Empty rows, quoted fields, multiple columns and nonfinite values fail.\n"
         "At most 1000000 observations are accepted. Results are metric,value CSV\n"
-        "on standard output; errors go to standard error and exit with status 1.\n";
+        "on standard output without --window. With --window, the input must be\n"
+        "ordered oldest first and output has one forecast per held-out loss.\n"
+        "Errors go to standard error and exit with status 1.\n";
 }
 
 bool known_option(const std::string& option) {
-    return option == "--input" || option == "--confidence-bps" || option == "--method";
+    return option == "--input" || option == "--confidence-bps" || option == "--method" ||
+           option == "--window";
 }
 
 std::string trim(const std::string& text) {
@@ -46,18 +51,13 @@ std::string trim(const std::string& text) {
     return text.substr(first, last - first + 1);
 }
 
-unsigned confidence(const std::string& text) {
-    if (text.empty()) throw std::invalid_argument("confidence requires decimal digits");
-    for (char digit : text) {
-        if (digit < '0' || digit > '9') {
-            throw std::invalid_argument("confidence requires decimal digits only");
-        }
-    }
+unsigned positive_integer(const std::string& text, const char* label, unsigned maximum) {
     unsigned result = 0;
     const auto parsed = std::from_chars(text.data(), text.data() + text.size(), result);
     if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size() ||
-        result == 0 || result >= 10000) {
-        throw std::invalid_argument("confidence must be between 1 and 9999 basis points");
+        result == 0 || result > maximum) {
+        throw std::invalid_argument(std::string(label) + " must be an integer from 1 to " +
+                                    std::to_string(maximum));
     }
     return result;
 }
@@ -151,24 +151,39 @@ int main(int argc, char** argv) {
             throw std::invalid_argument("--input is required");
         }
         const unsigned level = options.count("--confidence-bps") != 0
-            ? confidence(options.at("--confidence-bps")) : 9500U;
+            ? positive_integer(options.at("--confidence-bps"), "confidence (bps)", 9999) : 9500U;
         const std::string method = options.count("--method") != 0
             ? options.at("--method") : "partition";
         if (method != "sort" && method != "partition") {
             throw std::invalid_argument("--method must be sort or partition");
         }
         const auto losses = read_losses(options.at("--input"));
-        const auto metrics = method == "sort" ? risk::estimate_sort(losses, level)
-                                               : risk::estimate_partition(losses, level);
         std::cout.imbue(std::locale::classic());
-        std::cout << std::setprecision(17)
-                  << "metric,value\nmethod," << method
-                  << "\nsample_count," << losses.size()
-                  << "\nconfidence_bps," << level
-                  << "\nvalue_at_risk," << metrics.value_at_risk
-                  << "\nexpected_shortfall," << metrics.expected_shortfall
-                  << "\nmean_loss," << metrics.mean_loss
-                  << "\nworst_loss," << metrics.worst_loss << '\n';
+        std::cout << std::setprecision(17);
+        if (options.count("--window") != 0) {
+            const auto window = positive_integer(options.at("--window"), "window",
+                                                 risk::max_observations - 1);
+            const auto forecasts = risk::rolling_backtest(
+                losses, window, level,
+                method == "sort" ? risk::Method::sort : risk::Method::partition);
+            std::cout << "observation,loss,value_at_risk,expected_shortfall,var_exception\n";
+            for (const auto& forecast : forecasts) {
+                std::cout << forecast.observation << ',' << forecast.loss << ','
+                          << forecast.value_at_risk << ',' << forecast.expected_shortfall << ','
+                          << forecast.var_exception << '\n';
+            }
+        } else {
+            const auto metrics = method == "sort" ? risk::estimate_sort(losses, level)
+                                                   : risk::estimate_partition(losses, level);
+            std::cout << "metric,value\nmethod," << method
+                      << "\nsample_count," << losses.size()
+                      << "\nconfidence_bps," << level
+                      << "\nvalue_at_risk," << metrics.value_at_risk
+                      << "\nexpected_shortfall," << metrics.expected_shortfall
+                      << "\nmean_loss," << metrics.mean_loss
+                      << "\nworst_loss," << metrics.worst_loss << '\n';
+        }
+        std::cout.flush();
         if (!std::cout) throw std::runtime_error("failed to write CSV output");
         return 0;
     } catch (const std::exception& error) {

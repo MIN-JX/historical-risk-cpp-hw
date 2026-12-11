@@ -1,4 +1,9 @@
-# Historical Loss Risk in C++
+# Оценка исторического финансового риска на C++
+
+Итоговый проект Миня Цзюньсюна. CLI оценивает VaR и Expected Shortfall по
+историческим потерям и выполняет скользящий бэктест. Для проверки проекта
+доступны [требования](docs/requirements.md), [архитектура](docs/architecture.md),
+[пост-анализ](docs/post-analysis.md) и [критерии приёмки](docs/acceptance.md).
 
 A C++17 command-line tool for empirical Value at Risk (VaR), Expected Shortfall
 (ES), mean loss and worst loss. It compares full sorting with a selection-based
@@ -9,6 +14,8 @@ and fractional-tail definitions, including tied observations.
 **Public repository:** [https://github.com/MIN-JX/historical-risk-cpp-hw](https://github.com/MIN-JX/historical-risk-cpp-hw)  
 **Documentation:** [https://MIN-JX.github.io/historical-risk-cpp-hw/](https://MIN-JX.github.io/historical-risk-cpp-hw/)
 <!-- repository-links:end -->
+
+**Проверки:** [GitHub Actions](https://github.com/MIN-JX/historical-risk-cpp-hw/actions)
 
 ## Run the project
 
@@ -63,6 +70,30 @@ agree within floating-point tolerance. CSV output goes to standard output;
 errors go to standard error with a nonzero exit status. Use `--help` alone for
 the accepted arguments and units.
 
+## Скользящий бэктест
+
+```sh
+./build/bin/risk_analytics --input data/example_losses.csv --confidence-bps 8000 --window 5
+```
+
+Для бэктеста передайте убытки от самого раннего до самого позднего. Размер окна
+должен быть меньше числа наблюдений. Для каждой позиции после окна выводятся
+номер с 1 (без заголовка входного CSV), фактический убыток, прогнозы VaR и ES
+и признак пробоя VaR. Первый прогноз в примере использует позиции 1–5.
+
+```csv
+observation,loss,value_at_risk,expected_shortfall,var_exception
+6,30,10,20,1
+```
+
+Для полной проверки на Linux можно отдельно запустить CTest с ASan и UBSan:
+
+```sh
+cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DRISK_ENABLE_SANITIZERS=ON -DRISK_BUILD_BENCHMARKS=OFF -DRISK_BUILD_DOCS=OFF
+cmake --build build-sanitize --parallel 2
+ctest --test-dir build-sanitize --output-on-failure
+```
+
 ## Input contract
 
 The input is a single-column CSV with header `loss` and one decimal representable
@@ -88,14 +119,16 @@ cmake --build build --config Release --target docs
 ```
 
 Executables are in `build/bin/`; measurements are in `build/benchmark.json`.
-Open `build/docs/html/index.html` for generated documentation. The delivered
-`verification/` directory contains actual local logs, measurement JSON, source
-checksums, a numerical example, and a portable HTML documentation archive.
+Open `build/docs/html/index.html` for generated documentation. The October
+baseline in `verification/` contains local logs, measurement JSON, source
+checksums, a numerical example, and an HTML archive for the midterm version.
+Current verification results are available from the workflow for each commit.
 
 | Path | Contents |
 |---|---|
 | `include/risk/analytics.hpp` | Public API and numerical contracts |
 | `src/analytics.cpp` | Sorting and partition estimators |
+| `src/backtest.cpp` | Rolling forecasts and VaR exceptions |
 | `src/main.cpp` | Validated loss CSV and command-line interface |
 | `tests/` | C++ tests and independent Decimal checks |
 | `benchmarks/` | Matched synthetic workloads |
@@ -106,5 +139,5 @@ checksums, a numerical example, and a portable HTML documentation archive.
 
 Start with [the statistical model](docs/model.md), then the
 [algorithm walkthrough](docs/algorithms.md), [benchmark report](docs/benchmark-results.md),
-and [six-item acceptance checklist](docs/acceptance.md).
+and [final project acceptance checklist](docs/acceptance.md).
 

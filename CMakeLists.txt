@@ -11,8 +11,20 @@ include(FetchContent)
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 option(RISK_BUILD_BENCHMARKS "Build sort versus partition risk benchmarks" ON)
 option(RISK_BUILD_DOCS "Generate checked Doxygen documentation" ON)
+option(RISK_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
-add_library(risk_core src/analytics.cpp)
+if(RISK_ENABLE_SANITIZERS)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR
+       NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+        message(FATAL_ERROR "RISK_ENABLE_SANITIZERS requires GCC or Clang on Linux")
+    endif()
+    set(executable_build "$<STREQUAL:$<TARGET_PROPERTY:TYPE>,EXECUTABLE>")
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer
+                        -fno-sanitize-recover=undefined "$<${executable_build}:-fno-pie>")
+    add_link_options(-fsanitize=address,undefined "$<${executable_build}:-no-pie>")
+endif()
+
+add_library(risk_core src/analytics.cpp src/backtest.cpp)
 target_include_directories(risk_core PUBLIC "${PROJECT_SOURCE_DIR}/include")
 if(MSVC)
     target_compile_options(risk_core PRIVATE /W4)
